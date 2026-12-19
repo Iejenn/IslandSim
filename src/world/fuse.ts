@@ -5,8 +5,18 @@
 import { BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, type BufferGeometry, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// one shared material for everything baked with its colours in the vertices
-const baked = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
+// shared materials for everything baked with its colours in the vertices: one per surface
+// texture (v2.3: wood, bark, rock… and the alpha-masked palm fronds), so the patterns survive
+const bakedMats = new Map<string, MeshStandardMaterial>();
+function bakedFor(mt: MeshStandardMaterial) {
+  const key = `${mt.map?.uuid ?? ''}|${mt.bumpMap?.uuid ?? ''}|${mt.bumpScale}|${mt.alphaTest}|${mt.side}`;
+  let b = bakedMats.get(key);
+  if (!b) {
+    b = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0, map: mt.map, bumpMap: mt.bumpMap, bumpScale: mt.bumpScale, alphaTest: mt.alphaTest, side: mt.side });
+    bakedMats.set(key, b);
+  }
+  return b;
+}
 
 /**
  * Merge every mesh under `root` into as few meshes as possible (in place).
@@ -16,12 +26,12 @@ const baked = new MeshStandardMaterial({ vertexColors: true, flatShading: true, 
 export function fuse(root: Object3D, bake = true) {
   root.updateMatrixWorld(true);
   const inv = new Matrix4().copy(root.matrixWorld).invert(), m = new Matrix4();
-  const groups = new Map<Material | null, { geos: BufferGeometry[]; cast: boolean }>();
+  const groups = new Map<Material, { geos: BufferGeometry[]; cast: boolean }>();
   const meshes: Mesh[] = [];
   root.traverse(o => {
     const me = o as Mesh, mt = me.material as MeshStandardMaterial;
-    // (only plain, opaque, untextured standard materials; anything else stays as it is)
-    if (!me.isMesh || Array.isArray(me.material) || !mt.isMeshStandardMaterial || mt.transparent || mt.map || !mt.flatShading) return;
+    // (only opaque standard materials, textured or not; glows, water and the like stay as they are)
+    if (!me.isMesh || Array.isArray(me.material) || !mt.isMeshStandardMaterial || mt.transparent || !mt.flatShading) return;
     meshes.push(me);
   });
   if (meshes.length < 2) return root;
@@ -29,20 +39,21 @@ export function fuse(root: Object3D, bake = true) {
     const mt = me.material as MeshStandardMaterial;
     const g = me.geometry.index ? me.geometry.toNonIndexed() : me.geometry.clone();
     g.applyMatrix4(m.multiplyMatrices(inv, me.matrixWorld));
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // (all merged parts need the same attributes)
     if (bake) {
       const n = g.attributes.position.count, col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { col[i * 3] = mt.color.r; col[i * 3 + 1] = mt.color.g; col[i * 3 + 2] = mt.color.b; }
       g.setAttribute('color', new BufferAttribute(col, 3));
     }
-    const key = bake ? null : mt, e = groups.get(key) ?? { geos: [], cast: false };
+    const key = bake ? bakedFor(mt) : mt, e = groups.get(key) ?? { geos: [], cast: false };
     e.geos.push(g); e.cast ||= me.castShadow;
     groups.set(key, e);
     me.removeFromParent();
     me.geometry.dispose();
   }
   for (const [mt, { geos, cast }] of groups) {
-    const out = new Mesh(mergeGeometries(geos), mt ?? baked);
+    const out = new Mesh(mergeGeometries(geos), mt);
     out.castShadow = cast; out.receiveShadow = true;
     root.add(out);
     for (const g of geos) g.dispose();

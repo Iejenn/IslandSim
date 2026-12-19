@@ -36,6 +36,7 @@ import { createLifeProps } from './world/life';
 import { createDecor } from './world/decor';
 import { createHobbies } from './world/hobbies';
 import { trimShadows } from './world/fuse';
+import { roughen } from './world/textures';
 import { createFriends } from './world/friends';
 import { createPlaces } from './world/places';
 import { createSmoke } from './world/smoke';
@@ -106,6 +107,8 @@ if (import.meta.env.DEV) {
 // v2.2: lighter shadows. Tiny things (berries, pebbles, flower heads) no longer cast one, and the
 // shadow map is redrawn every other frame instead of every frame (nothing moves fast enough to tell).
 trimShadows(scene);
+// v2.3: weather every remaining polyhedron rock once (real displacement, done a single time)
+scene.traverse(o => { const m = o as import('three').Mesh; if (m.isMesh && m.geometry.type === 'DodecahedronGeometry' && !m.geometry.userData.rough) { roughen(m.geometry, 0.16, m.id * 7919); m.geometry.userData.rough = true; } });
 renderer.shadowMap.autoUpdate = false;
 let frameNo = 0;
 const body = createBody(scene);

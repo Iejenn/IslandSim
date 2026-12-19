@@ -12,6 +12,7 @@ import type { Crop, FruitKind, ProjectKey, SimState, Style } from '../sim/state'
 import { cap, onDay, pickable } from './inspect';
 import { M, mat, mesh } from './materials';
 import { fuse } from './fuse';
+import { surface } from './textures';
 
 const soil = mat('#6B4A33'), withered = mat('#8A7A4E'), fruitRed = mat('#D9452B', { roughness: 0.5 }), hull = mat('#8A5A34');
 const WATER_Y = 0.12;
@@ -24,6 +25,10 @@ const bambooMat = mat('#C9B26B'), bambooNode = mat('#9C8A45'), rope = mat('#B9A2
 const barnRed = mat('#9C3B2E'), hay = mat('#D9B85C'), dove = mat('#F4F2EC');
 const stoneGrey = mat('#8E979B'), saltMat = mat('#F4F1EA', { roughness: 0.9 }), brine = mat('#8FC9CF', { roughness: 0.2 }), oreMat = mat('#9A4A33'), furnaceGlow = mat('#FF8A2A', { emissive: '#FF6A10', emissiveIntensity: 1.2 });
 const trapFishMat = mat('#8FB6C4', { roughness: 0.4, metalness: 0.2 }), rainwater = mat('#5FB8C9', { roughness: 0.2 });
+// v2.3: surfaces (see textures.ts) for the buildings' own materials
+for (const m of [hull, hiveWood, barnRed, bambooMat]) surface(m, 'wood');
+for (const m of [stoneGrey, terracotta, clayMat, oreMat]) surface(m, 'rock', 1, 0.8);
+surface(hay, 'thatch'); surface(soil, 'ground', 1, 0.5); surface(rope, 'thatch', 2, 0.2);
 
 export function createBuildings(scene: Scene) {
   /** Adds parts (hidden) and returns them in the order they should appear. */
@@ -917,7 +922,7 @@ export function createBuildings(scene: Scene) {
   // move; while one is being built or is storm-damaged, its separate parts are shown as before.
   const SOLID = new Set<ProjectKey>(['fence', 'bridge', 'bathhouse', 'pipe', 'dock', 'garden', 'firecover', 'bandstand', 'hearth', 'sundial', 'furnace', 'treehouse', 'shed', 'well', 'orchard', 'duckhouse', 'dovecote', 'smokehouse', 'workshop', 'barn', 'lookout', 'coop', 'kiln', 'oven']);
   const solids = new Map<string, { group: Group; merged: Object3D[] }>();
-  const plain = (o: Object3D) => { const m = o as Mesh, mt = m.material as MeshStandardMaterial; return !m.isMesh || (!Array.isArray(m.material) && mt.isMeshStandardMaterial && !mt.transparent && !mt.map && mt.flatShading && mt.emissive.getHex() === 0); };
+  const plain = (o: Object3D) => { const m = o as Mesh, mt = m.material as MeshStandardMaterial; return !m.isMesh || (!Array.isArray(m.material) && mt.isMeshStandardMaterial && !mt.transparent && mt.flatShading && mt.emissive.getHex() === 0); };
   function solidify(k: ProjectKey, style: string, parts: Object3D[], on: boolean) {
     const key = `${k}:${style}`;
     let e = solids.get(key);

@@ -4,10 +4,11 @@ import { ConeGeometry, CylinderGeometry, Group, type Object3D, type Scene } from
 import { BAMBOO, ground, ISLET_C, ISLET_R, V } from '../sim/island';
 import type { SimState } from '../sim/state';
 import { pickable } from './inspect';
-import { M, mat, mesh } from './materials';
+import { FROND, M, mat, mesh } from './materials';
+import { frondGeometry, surface } from './textures';
 import { fuse } from './fuse';
 
-const caneMat = mat('#A9B85A'), nodeMat = mat('#7D8A3A'), bambooLeaf = mat('#6FA34A');
+const caneMat = surface(mat('#A9B85A'), 'wood', 1, 0.3), nodeMat = mat('#7D8A3A'), bambooLeaf = mat('#6FA34A');
 
 export function createIslet(scene: Scene) {
   const clumps = BAMBOO.map((b, ci) => {
@@ -42,12 +43,11 @@ export function createIslet(scene: Scene) {
     trunk.rotation.z = 0.15;
     palm.add(trunk);
     for (let k = 0; k < 6; k++) {
-      const leaf = mesh(new ConeGeometry(0.3, 2, 4), k % 2 ? M.leaf : M.leaf2, 0, 0, 0);
-      leaf.scale.set(0.35, 1, 1);
+      const leaf = mesh(frondGeometry(0.7, 2.0, 0.3), FROND[k % 2], 0, 0, 0); // (v2.3: alpha-masked fronds, like the main island's palms)
       const arm = new Group();
       arm.position.set(p.x + 0.22, p.y + 3, p.z);
       arm.rotation.set(0, k * 1.05, -1.9);
-      leaf.position.y = 1;
+      leaf.position.y = 0;
       arm.add(leaf);
       palm.add(arm);
     }

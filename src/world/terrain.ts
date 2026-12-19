@@ -2,6 +2,7 @@
 import { Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometry, type Scene } from 'three';
 import { barT, BOULDERS, FOREST, FOREST_START, grassT, height, isletT, tAt } from '../sim/island';
 import { smooth } from '../sim/util';
+import { surface } from './textures';
 
 export function createTerrain(scene: Scene) {
   const SEG = 340; // (v2.2: finer than the old 300, so the coast and the grass edge aren't stair-stepped)
@@ -37,7 +38,8 @@ export function createTerrain(scene: Scene) {
     cols.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new Float32BufferAttribute(cols, 3));
-  const terrain = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }));
+  // (v2.3: a soft tiling detail pattern and bump under the vertex colours: grass and sand get some grit)
+  const terrain = new Mesh(g, surface(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }), 'ground', 64, 0.35));
   terrain.receiveShadow = true;
   scene.add(terrain);
   // (the material's colour tints the whole island per season, see world/seasons.ts;

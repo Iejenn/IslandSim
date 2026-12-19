@@ -8,7 +8,8 @@ import {
 import { BUSHES, FIRE, FISH_A, HILL_C, MEADOW_TREES, POND_R, SEATS, SH, SP, V, clearOf, ground, pointAt, yawTo, type Pt } from '../sim/island';
 import { rand } from '../sim/util';
 import { pickable } from './inspect';
-import { flameMat, flameMat2, M, mesh } from './materials';
+import { flameMat, flameMat2, FROND, M, mesh } from './materials';
+import { frondGeometry, roughen } from './textures';
 import { FIRE_LIGHT_SCALE, type Campfire } from './sky';
 import { v3 } from './stage';
 import { fuse } from './fuse';
@@ -22,10 +23,8 @@ export function createProps(scene: Scene) {
     const top = new Group();
     top.position.set(lean, 3.3, 0);
     for (let i = 0; i < 7; i++) {
-      const lg = new ConeGeometry(0.27, 2.1, 4); // (v2.2: a little shorter and narrower: they used to slice right across the view)
-      lg.translate(0, 1.05, 0);
-      lg.scale(0.35, 1, 1);
-      const leaf = mesh(lg, i % 2 ? M.leaf : M.leaf2);
+      // (v2.3: a frond with leaflets cut out by an alpha mask, instead of a solid green cone)
+      const leaf = mesh(frondGeometry(0.75, 2.2, 0.3), FROND[i % 2]);
       leaf.rotation.z = -(Math.PI / 2 + rand(0.15, 0.45));
       const h = new Group();
       h.rotation.y = i / 7 * Math.PI * 2 + rand(-0.2, 0.2);
@@ -44,7 +43,7 @@ export function createProps(scene: Scene) {
   const rocks = new Group(); // (all the little scattered rocks, merged into one mesh below)
   scene.add(rocks);
   function rock(p: Pt, r: number) {
-    const o = mesh(new DodecahedronGeometry(r, 0), M.rock);
+    const o = mesh(roughen(new DodecahedronGeometry(r, 0), 0.2, Math.floor(rand(1, 1e6))), M.rock); // (v2.3: weathered, not a perfect polyhedron)
     o.scale.set(1, rand(0.6, 0.9), rand(0.8, 1.2));
     o.rotation.set(rand(0, 1), rand(0, 6), rand(0, 1));
     o.position.copy(v3(ground({ ...p })));
