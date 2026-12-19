@@ -1,6 +1,8 @@
 // Shared low-poly materials and a mesh helper used by every world builder.
 import { DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial, type BufferGeometry, type Material, type MeshStandardMaterialParameters, CanvasTexture } from 'three';
 
+import { frondMaterial, surface } from './textures';
+import { addWet, addWind } from './living';
 export const mat = (c: string, o?: MeshStandardMaterialParameters) =>
   new MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9, metalness: 0, ...o });
 
@@ -18,6 +20,19 @@ export const M = {
   tarp: mat('#5E8F5A', { side: DoubleSide }), hammock: mat('#B9A26A', { side: DoubleSide }), cushion: mat('#EDE6D6'),
   blanket: mat('#B5523B'), blanketStripe: mat('#E8D7B5'),
 };
+// v2.3: their surfaces (procedural detail patterns and bump, see textures.ts), and the palms' own
+// alpha-masked fronds (separate from M.leaf, which other things use as a plain green)
+surface(M.trunk, 'bark'); surface(M.coco, 'bark', 1, 0.3);
+for (const m of [M.log, M.wood, M.rod]) surface(m, 'wood');
+surface(M.rock, 'rock', 1, 1.0);
+surface(M.thatch, 'thatch');
+for (const m of [M.tarp, M.hammock, M.cloth, M.bed, M.cushion, M.blanket, M.blanketStripe]) surface(m, 'cloth', 2, 0.3);
+export const FROND = [frondMaterial(mat('#4E9A55')), frondMaterial(mat('#3E8449'))];
+// v2.3 living world (see living.ts): leaves bend with the wind, and wood, straw, stone and cloth get wet in the rain
+addWind(M.forestLeaf, 0.8); addWind(M.forestLeaf2, 0.8); addWind(M.bush, 2.2); addWind(M.leaf, 1.2); addWind(M.leaf2, 1.2);
+for (const f of FROND) addWind(f, 0.6);
+for (const m of [M.wood, M.log, M.trunk, M.thatch, M.rock, M.tarp, M.coco]) addWet(m);
+
 // Materials whose colour differs per island (see S.look): the shelter's tarp,
 // bedding, hammock cloth, cushions, blanket, roofs and the wood she works.
 const PALETTE = {

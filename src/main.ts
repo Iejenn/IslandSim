@@ -36,6 +36,14 @@ import { createLifeProps } from './world/life';
 import { createDecor } from './world/decor';
 import { createHobbies } from './world/hobbies';
 import { trimShadows } from './world/fuse';
+import { roughen } from './world/textures';
+import { createHighGraphics, createSkyLight, loadQuality, saveQuality, type Quality } from './world/graphics';
+import { createParticles } from './world/particles';
+import { createVolumetrics } from './world/volumetric';
+import { skyNow } from './world/sky';
+import { updateLiving } from './world/living';
+import { createGrass } from './world/grass';
+import { seaLevel } from './sim/tide';
 import { createFriends } from './world/friends';
 import { createPlaces } from './world/places';
 import { createSmoke } from './world/smoke';
@@ -106,6 +114,25 @@ if (import.meta.env.DEV) {
 // v2.2: lighter shadows. Tiny things (berries, pebbles, flower heads) no longer cast one, and the
 // shadow map is redrawn every other frame instead of every frame (nothing moves fast enough to tell).
 trimShadows(scene);
+// v2.3: the graphics: sky lighting, particles, light volumes, and the High extras (see world/graphics.ts)
+const skyLight = createSkyLight(renderer, scene), updateParticles = createParticles(scene), updateVolumetrics = createVolumetrics(scene);
+const gfx = createHighGraphics(renderer, scene, camera, skyNow.sun!);
+const updateGrass = createGrass(scene, terrain.material.color);
+// colour grading: warm at sunrise and sunset, a cool blue at night, cool and grey in a storm, neutral by day
+const gradeEl = document.getElementById('grade')!;
+let lastGrade = 0;
+function grade(h: number, day: number, gloom: number) {
+  const golden = Math.max(0, 1 - Math.abs(h - 18.3) / 1.6) + Math.max(0, 1 - Math.abs(h - 6.4) / 1.3);
+  const [col, k] = gloom > 0.5 ? ['#5A6E86', 0.35 * gloom] : golden > 0.05 ? ['#FFA25A', 0.22 * Math.min(1, golden)] : day < 0.4 ? ['#3A5AA8', 0.32 * (1 - day)] : ['#FFFFFF', 0];
+  gradeEl.style.setProperty('--grade', col); gradeEl.style.setProperty('--grade-k', String(k));
+}
+const hiBtn = document.getElementById('hiGfx')!;
+let quality = loadQuality();
+const setQuality = (q: Quality) => { quality = q; gfx.set(q); hiBtn.setAttribute('aria-checked', String(q === 'high')); };
+setQuality(quality);
+hiBtn.addEventListener('click', () => { setQuality(quality === 'high' ? 'normal' : 'high'); saveQuality(quality); });
+// v2.3: weather every remaining polyhedron rock once (real displacement, done a single time)
+scene.traverse(o => { const m = o as import('three').Mesh; if (m.isMesh && m.geometry.type === 'DodecahedronGeometry' && !m.geometry.userData.rough) { roughen(m.geometry, 0.16, m.id * 7919); m.geometry.userData.rough = true; } });
 renderer.shadowMap.autoUpdate = false;
 let frameNo = 0;
 const body = createBody(scene);
@@ -326,6 +353,13 @@ function frame(now: number) {
   sound.update(S, camera, body.her, rain, ready ? S.speed : 0);
   animateWater(clockT);
   updateSky(clockT, hour(), S.fire, props.campfire, rain, storm, dt);
+  skyLight(clockT, skyNow.top, skyNow.horizon, skyNow.day, skyNow.gloom);
+  updateParticles(S, dt * animScale, clockT, light, rain, controls.target);
+  updateVolumetrics(S, camera, clockT);
+  // v2.3 living world: wind, wetness, cloud shadows, caustics (see world/living.ts), the grass round the view, and the colour grading
+  updateLiving(S, lifeT, lifeDt, skyNow.day, skyNow.cloud, seaLevel());
+  updateGrass(S, camera, controls.target);
+  if (now - lastGrade > 500) { lastGrade = now; grade(hour(), skyNow.day, skyNow.gloom); }
   updateAtmosphere(S, scene.fog as Fog, rain, dt, clockT);
   if (hud.following && ready) {
     tmpV.copy(body.her.position);
@@ -336,7 +370,7 @@ function frame(now: number) {
   }
   controls.update();
   renderer.shadowMap.needsUpdate = frameNo++ % 2 === 0;
-  renderer.render(scene, camera);
+  gfx.render(props.pond.scale.x);
   if (photoWanted) takePhoto(); // (right after rendering, while the picture is still in the canvas)
   bubble.update(now, ready);
   if (now - lastUI > 250) { lastUI = now; renderUI(); }

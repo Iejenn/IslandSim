@@ -7,6 +7,7 @@ import { CanvasTexture, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry
 import { season } from '../sim/seasons';
 import type { SimState } from '../sim/state';
 import { clamp } from '../sim/util';
+import { skyNow } from './sky';
 
 const N = 18;
 
@@ -59,6 +60,7 @@ export function createClouds(scene: Scene) {
     // how much of the sky is cloud: a few on fair days, none on a scorcher, all before and during rain
     let cover = w.hot ? 0.06 : season() === 'winter' ? fair * 0.6 : fair;
     cover = Math.max(cover, gather, w.raining ? 1 : 0);
+    skyNow.cloud = cover; // (v2.3: for the cloud shadows on the ground)
     const dark = Math.max(rain, gather) * (stormy ? 1 : 0.6);
     cloudMat.color.copy(white).lerp(stormy ? stormGrey : rainGrey, dark);
     curtainMat.opacity = 0.3 * Math.max(rain, stormy ? gather * 0.8 : 0);

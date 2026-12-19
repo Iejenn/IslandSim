@@ -7,8 +7,10 @@ import { pickable } from './inspect';
 import type { SimState } from '../sim/state';
 import { M, mat, mesh } from './materials';
 import { v3 } from './stage';
+import { surface } from './textures';
 
 const stumpTop = mat('#C9A27A'), boulderMat = mat('#8C9599'), pebble = mat('#A3ABAE');
+surface(boulderMat, 'rock', 1, 1.0); surface(pebble, 'rock', 1, 0.6); surface(stumpTop, 'wood', 1, 0.4); // (v2.3)
 
 export function createForest(scene: Scene) {
   // a fixed per-tree variation, so the forest doesn't look cloned

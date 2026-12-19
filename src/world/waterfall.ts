@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { dirXZ, height, POND_R, SP, WATERFALL, type Pt } from '../sim/island';
 import { M, mesh, softDot } from './materials';
+import { flowWater } from './graphics';
 
 /** Streaky white-on-blue texture; scrolling it along the ribbon makes the water flow. */
 function waterTexture() {
@@ -44,6 +45,8 @@ function ribbon(points: Pt[], width: (i: number) => number) {
 }
 
 const moonTint = new Color('#3A4A78');
+// (v2.3: the pond's ripples spread out from where the waterfall lands: flow-map distortion, see graphics.ts)
+const pondFlow = flowWater(M.spring, { flow: 'radial', center: WATERFALL.bottom, scale: 0.8, strength: 0.45, speed: 0.12 });
 
 export function createWaterfall(scene: Scene) {
   const tex = waterTexture(), fallTex = tex.clone();
@@ -91,6 +94,7 @@ export function createWaterfall(scene: Scene) {
   /** @param t real seconds  @param dry 0…1 how much a drought has dried it up  @param light 0…1 daylight */
   return function updateWaterfall(t: number, dry: number, light = 1) {
     // (these are unlit, so they'd glow white all night: dim them with the daylight, a touch blue by moonlight)
+    pondFlow(t);
     const k = 0.22 + 0.78 * light;
     lit.forEach((m, i) => m.color.copy(base[i]).multiplyScalar(k).lerp(moonTint, 0.25 * (1 - light)));
     (drops.material as PointsMaterial).opacity = 0.8 * (0.3 + 0.7 * light);
