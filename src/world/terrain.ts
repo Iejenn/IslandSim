@@ -3,6 +3,7 @@ import { Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometr
 import { barT, BOULDERS, BUSHES, FOREST, FOREST_START, grassT, height, isletT, MEADOW_TREES, tAt } from '../sim/island';
 import { smooth } from '../sim/util';
 import { surface, texture } from './textures';
+import { U } from './living';
 
 export function createTerrain(scene: Scene) {
   const SEG = 340; // (v2.2: finer than the old 300, so the coast and the grass edge aren't stair-stepped)
@@ -53,16 +54,29 @@ export function createTerrain(scene: Scene) {
   // weights above, laid out in world space so they never stretch)
   const mat = surface(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }), 'ground', 64, 0.35);
   mat.map = null;
-  const layers = { tGrass: { value: texture('grass') }, tSand: { value: texture('sand') }, tRock: { value: texture('rock') } };
+  const layers = { tGrass: { value: texture('grass') }, tSand: { value: texture('sand') }, tRock: { value: texture('rock') }, tCloud: { value: texture('clouds') }, tCaustic: { value: texture('turbulence') } };
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, layers);
-    sh.vertexShader = 'attribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec2 vGround;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSplat = splat; vGround = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = 'uniform sampler2D tGrass, tSand, tRock;\nvarying vec3 vSplat;\nvarying vec2 vGround;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    Object.assign(sh.uniforms, layers, U);
+    sh.vertexShader = 'attribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec2 vGround;\nvarying float vHeight;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSplat = splat; vGround = (modelMatrix * vec4(position, 1.0)).xz; vHeight = position.y;');
+    sh.fragmentShader = 'uniform sampler2D tGrass, tSand, tRock, tCloud, tCaustic;\nuniform float wTime, wWet, cloudAmt, wDay, seaY;\nuniform vec2 cloudOff;\nvarying vec3 vSplat;\nvarying vec2 vGround;\nvarying float vHeight;\nfloat wPud = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 w = vSplat / max(0.001, vSplat.x + vSplat.y + vSplat.z);
     float d = texture2D(tGrass, vGround * 0.33).r * w.x + texture2D(tSand, vGround * 0.25).r * w.y + texture2D(tRock, vGround * 0.3).r * w.z;
     diffuseColor.rgb *= d / 0.7; // (the patterns average ~0.7 once decoded from sRGB, so this keeps the island's brightness)
-  }`);
+    // v2.3 living world (see living.ts)
+    // cloud shadows drifting over the island
+    float cs = smoothstep(0.5, 0.7, texture2D(tCloud, (vGround + cloudOff) * 0.009).r) * cloudAmt;
+    diffuseColor.rgb *= 1.0 - 0.3 * cs * wDay;
+    // wet after rain: the ground darkens, and puddles gather in patches on dry land
+    wPud = smoothstep(0.56, 0.62, texture2D(tCloud, vGround * 0.06).r) * wWet * step(seaY + 0.25, vHeight) * (1.0 - w.z);
+    diffuseColor.rgb *= 1.0 - 0.22 * wWet - 0.3 * wPud;
+    // caustics: rippling light on the sandy bottom in the shallows, in the sun
+    float under = smoothstep(seaY + 0.02, seaY - 0.12, vHeight) * smoothstep(seaY - 2.4, seaY - 0.6, vHeight);
+    vec2 cu = vGround * 0.24;
+    float c1 = texture2D(tCaustic, cu + vec2(wTime * 0.03, wTime * 0.021)).r, c2 = texture2D(tCaustic, cu * 1.31 - vec2(wTime * 0.024, -wTime * 0.017)).r;
+    float caus = pow(1.0 - abs(c1 - c2), 7.0);
+    diffuseColor.rgb += vec3(0.5, 0.78, 0.72) * caus * under * 0.4 * wDay;
+  }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.55, wWet * 0.6); roughnessFactor = mix(roughnessFactor, 0.06, wPud); // (wet ground, and mirror-smooth puddles)');
   };
   const terrain = new Mesh(g, mat);
   terrain.receiveShadow = true;

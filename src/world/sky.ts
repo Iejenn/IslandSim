@@ -14,7 +14,7 @@ const LEGACY = Math.PI;
 // The campfire light's falloff curve also changed; 0.84 together with the
 // decay/distance in props.ts approximates the old curve (see createCampfire).
 /** What the sky is doing right now (v2.3: the sky lighting, sun shafts and particles read it). */
-export const skyNow = { top: new Color(), horizon: new Color(), day: 1, gloom: 0, sunUp: 1, sun: null as DirectionalLight | null };
+export const skyNow = { top: new Color(), horizon: new Color(), day: 1, gloom: 0, sunUp: 1, sun: null as DirectionalLight | null, cloud: 0.3 }; // (cloud: how much of the sky is cloud, from clouds.ts)
 
 export const FIRE_LIGHT_SCALE = LEGACY * 0.84;
 
@@ -46,7 +46,9 @@ export function createSky(scene: Scene, camera: Camera) {
     }
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(p, 3));
-    const s = new Points(g, new PointsMaterial({ color: '#FFFFFF', size: 1.4, map: softDot(), transparent: true, opacity: 0, fog: false, depthWrite: false }));
+    // (v2.3: each star its own brightness, so they can twinkle, see below)
+    g.setAttribute('color', new Float32BufferAttribute(new Float32Array(p.length).fill(1), 3));
+    const s = new Points(g, new PointsMaterial({ color: '#FFFFFF', vertexColors: true, size: 1.4, map: softDot(), transparent: true, opacity: 0, fog: false, depthWrite: false }));
     scene.add(s);
     return s;
   })();
@@ -165,6 +167,12 @@ export function createSky(scene: Scene, camera: Camera) {
     updateNight(t, h, rain, dt); // (scales the moonlight by the phase)
     stars.position.copy(camera.position);
     (stars.material as PointsMaterial).opacity = clamp((-e - 0.1) * 4, 0, 1) * 0.9 * (1 - rain); // clouds hide the stars
+    // twinkling: every star flickers on its own rhythm (only worked out while they're showing)
+    if ((stars.material as PointsMaterial).opacity > 0.01) {
+      const col = stars.geometry.attributes.color, arr = col.array as Float32Array;
+      for (let i = 0; i < col.count; i++) { const b = 0.55 + 0.45 * Math.max(0, Math.sin(t * (1.3 + (i % 7) * 0.37) + i * 2.399)) * (0.6 + 0.4 * Math.sin(t * 0.7 + i)); arr[i * 3] = arr[i * 3 + 1] = arr[i * 3 + 2] = b; }
+      col.needsUpdate = true;
+    }
 
     const { flame, flame2, light } = campfire;
     const lit = fire > 0;

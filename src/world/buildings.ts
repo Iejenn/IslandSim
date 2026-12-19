@@ -13,6 +13,7 @@ import { cap, onDay, pickable } from './inspect';
 import { M, mat, mesh } from './materials';
 import { fuse } from './fuse';
 import { surface } from './textures';
+import { addWet, addWind } from './living';
 
 const soil = mat('#6B4A33'), withered = mat('#8A7A4E'), fruitRed = mat('#D9452B', { roughness: 0.5 }), hull = mat('#8A5A34');
 const WATER_Y = 0.12;
@@ -29,6 +30,8 @@ const trapFishMat = mat('#8FB6C4', { roughness: 0.4, metalness: 0.2 }), rainwate
 for (const m of [hull, hiveWood, barnRed, bambooMat]) surface(m, 'wood');
 for (const m of [stoneGrey, terracotta, clayMat, oreMat]) surface(m, 'rock', 1, 0.8);
 surface(hay, 'thatch'); surface(soil, 'ground', 1, 0.5); surface(rope, 'thatch', 2, 0.2);
+for (const m of [hull, hiveWood, barnRed, bambooMat, stoneGrey, terracotta, clayMat, hay, soil]) addWet(m);
+for (const m of [stalkMat, herbLeaf, cornGold]) addWind(m, 2.5); // (the crops bend too)
 
 export function createBuildings(scene: Scene) {
   /** Adds parts (hidden) and returns them in the order they should appear. */
@@ -837,6 +840,8 @@ export function createBuildings(scene: Scene) {
   const WEATHER_DAYS = 30;
   const greyWood = new Color('#77736A'), moss = new Color('#6E8463'), faded = new Color('#D8D2BC');
   const weatherTo = new Map<Material, Color>([[M.wood, greyWood], [M.log, greyWood], [hull, greyWood], [hiveWood, greyWood], [M.rock, moss], [clayMat, moss], [M.tarp, faded], [M.thatch, faded]]);
+  // (a clone doesn't carry its original's shader patches, like the wetness: copy them over)
+  const keepPatches = (cl: MeshStandardMaterial, from: MeshStandardMaterial) => { cl.onBeforeCompile = from.onBeforeCompile; cl.customProgramCacheKey = from.customProgramCacheKey; return cl; };
   let aging: { k: ProjectKey; mat: MeshStandardMaterial; from: Color; to: Color }[] | null = null;
   function setupAging() {
     aging = [];
@@ -848,7 +853,7 @@ export function createBuildings(scene: Scene) {
         const to = m.isMesh ? weatherTo.get(mat) : undefined;
         if (!to) return;
         let cl = clones.get(mat);
-        if (!cl) { cl = mat.clone(); clones.set(mat, cl); aging!.push({ k, mat: cl, from: mat.color.clone(), to }); }
+        if (!cl) { cl = keepPatches(mat.clone(), mat); clones.set(mat, cl); aging!.push({ k, mat: cl, from: mat.color.clone(), to }); }
         m.material = cl;
       });
     }
@@ -859,7 +864,7 @@ export function createBuildings(scene: Scene) {
       const m = part as Mesh, mat = m.material as MeshStandardMaterial, to = weatherTo.get(mat);
       if (!to) continue;
       let cl = lodgeClones.get(mat);
-      if (!cl) { cl = mat.clone(); lodgeClones.set(mat, cl); aging.push({ k: 'lodge', mat: cl, from: mat.color.clone(), to }); }
+      if (!cl) { cl = keepPatches(mat.clone(), mat); lodgeClones.set(mat, cl); aging.push({ k: 'lodge', mat: cl, from: mat.color.clone(), to }); }
       m.material = cl;
     }
   }

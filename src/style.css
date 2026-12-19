@@ -29,6 +29,10 @@ html,body{height:100%;margin:0}
 body{background:var(--scene);color:var(--ink);font-family:"Bricolage Grotesque",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.4;overflow:hidden;-webkit-font-smoothing:antialiased}
 #scene{position:fixed;inset:0}
 #scene canvas{display:block;touch-action:none}
+/* v2.3: a soft vignette, and a colour wash that follows the time of day (set from main.ts) */
+.grade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 58%,rgba(10,14,24,.28) 100%)}
+.grade::after{content:"";position:absolute;inset:0;background:var(--grade,transparent);mix-blend-mode:soft-light;opacity:var(--grade-k,0);transition:background 2s,opacity 2s}
+body.photo-mode .grade{display:none}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:2px solid var(--lagoon);outline-offset:2px}
 

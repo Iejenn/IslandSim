@@ -4,7 +4,8 @@
 // pooled Points object (one draw call); particles fade by darkening, since
 // they're drawn additively (black adds nothing).
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, PointsMaterial, type Scene } from 'three';
-import { FIRE, FURNACE_P, WATERFALL } from '../sim/island';
+import { FIRE, FURNACE_P, height, WATERFALL } from '../sim/island';
+import { seaLevel } from '../sim/tide';
 import type { SimState } from '../sim/state';
 import { softDot } from './materials';
 
@@ -48,10 +49,11 @@ export function createParticles(scene: Scene) {
   const embers = emitter(scene, 60, { color: new Color('#FF9A3C'), size: 0.09, life: [0.9, 2.2], gravity: 0.25, drag: 0.6, wobble: 0.25 });
   const mist = emitter(scene, 50, { color: new Color('#3A4244'), size: 0.5, life: [1.8, 3.2], gravity: 0.05, drag: 0.8, wobble: 0.15 });
   const sparks = emitter(scene, 30, { color: new Color('#FFC86A'), size: 0.07, life: [0.4, 0.9], gravity: -2.5, drag: 0.4, wobble: 0 });
-  let eT = 0, mT = 0, sT = 0;
+  const splash = emitter(scene, 160, { color: new Color('#9FB2BC'), size: 0.11, life: [0.18, 0.32], gravity: -9, drag: 0, wobble: 0 });
+  let eT = 0, mT = 0, sT = 0, rT = 0;
   const B = WATERFALL.bottom;
   /** @param dt seconds on the game's clock (0 when paused)  @param light 0…1 daylight */
-  return function updateParticles(S: SimState, dt: number, t: number, light: number, rain: number) {
+  return function updateParticles(S: SimState, dt: number, t: number, light: number, rain: number, look: { x: number; z: number }) {
     // embers: more from a big fire, fewer in the rain
     if (S.fire > 0) for (eT -= dt * (3 + S.fire / 12) * (1 - 0.7 * rain); eT < 0; eT += 1) embers.spawn(FIRE.x + (Math.random() - 0.5) * 0.4, FIRE.y + 0.45, FIRE.z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3);
     embers.update(dt, t, 0.55 + 0.45 * (1 - light));
@@ -61,5 +63,11 @@ export function createParticles(scene: Scene) {
     // sparks from the furnace's mouth
     if (S.projects.furnace?.done) for (sT -= dt * 4; sT < 0; sT += 1) sparks.spawn(FURNACE_P.x + (Math.random() - 0.5) * 0.3, FURNACE_P.y + 1.2, FURNACE_P.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.8, 1.2 + Math.random(), (Math.random() - 0.5) * 0.8);
     sparks.update(dt, t, 1);
+    // rain splashes: little bursts all around where the camera's looking, on the ground and on the water
+    if (rain > 0.15) for (rT -= dt * 90 * rain; rT < 0; rT += 1) {
+      const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 14, x = look.x + Math.cos(a) * r, z = look.z + Math.sin(a) * r;
+      splash.spawn(x, Math.max(height(x, z), seaLevel()) + 0.02, z, (Math.random() - 0.5) * 0.6, 1.2 + Math.random() * 0.6, (Math.random() - 0.5) * 0.6);
+    }
+    splash.update(dt, t, 0.35 + 0.65 * light);
   };
 }

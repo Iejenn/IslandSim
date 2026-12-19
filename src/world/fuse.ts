@@ -14,6 +14,8 @@ function bakedFor(mt: MeshStandardMaterial) {
   let b = bakedMats.get(key);
   if (!b) {
     b = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0, map: mt.map, bumpMap: mt.bumpMap, bumpScale: mt.bumpScale, alphaTest: mt.alphaTest, side: mt.side });
+    // (the merged copy keeps the original's shader patches: wind, wetness)
+    b.onBeforeCompile = mt.onBeforeCompile; b.customProgramCacheKey = mt.customProgramCacheKey;
     bakedMats.set(key, b);
   }
   return b;

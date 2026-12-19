@@ -2,12 +2,13 @@
 // island, bloom in spring and summer (a few in autumn, none in winter), and
 // don't grow on her trodden paths. Drawn as two instanced meshes (stems and
 // heads) so hundreds of them cost almost nothing.
-import { Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Object3D, type Scene } from 'three';
+import { Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, Object3D, type Scene , type MeshStandardMaterial } from 'three';
 import { clearOf, ground, tAt, V, type Pt } from '../sim/island';
 import { cellKey } from '../sim/paths';
 import { season } from '../sim/seasons';
 import type { SimState } from '../sim/state';
 import { mat } from './materials';
+import { addWind } from './living';
 
 const N = 260;
 const COLOURS = ['#F2C94C', '#F5F1E6', '#E58FB0', '#B48CD9', '#F08A4B', '#7FB3E8'].map(c => new Color(c));
@@ -31,6 +32,7 @@ export function createFlowers(scene: Scene) {
 
   const stems = new InstancedMesh(new CylinderGeometry(0.015, 0.018, 0.2, 4).translate(0, 0.1, 0), mat('#4F8A3E'), N);
   const heads = new InstancedMesh(new ConeGeometry(0.11, 0.07, 6).rotateX(Math.PI).translate(0, 0.22, 0), mat('#FFFFFF', { roughness: 0.6 }), N);
+  addWind(stems.material as MeshStandardMaterial, 5); addWind(heads.material as MeshStandardMaterial, 5); // (v2.3: they nod in the wind)
   for (const m of [stems, heads]) { m.instanceMatrix.setUsage(DynamicDrawUsage); m.count = 0; m.castShadow = false; scene.add(m); }
   const o = new Object3D(), mtx = new Matrix4();
   let lastKey = '';

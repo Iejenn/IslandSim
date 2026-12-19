@@ -15,6 +15,7 @@ import {
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { POND_R, SP } from '../sim/island';
 import { rippleNormalMap, texture } from './textures';
+import { patch } from './living';
 
 /* ---------- the setting ---------- */
 export type Quality = 'normal' | 'high';
@@ -37,7 +38,8 @@ export function flowWater(m: MeshStandardMaterial, o: { flow: 'shore' | 'radial'
     flowNormal: { value: rippleNormalMap() }, flowTurb: { value: texture('turbulence') }, flowTime: { value: 0 },
     flowCenter: { value: [o.center?.x ?? 0, o.center?.z ?? 0] }, flowScale: { value: o.scale }, flowStrength: { value: o.strength },
   };
-  m.onBeforeCompile = sh => {
+  // (through patch(), so the sea's and the pond's programs are kept apart: their flows differ)
+  patch(m, `flow:${o.flow}:${o.scale}:${o.strength}:${o.speed}`, sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = 'varying vec3 vFlowPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vFlowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `varying vec3 vFlowPos;
@@ -56,8 +58,7 @@ uniform sampler2D flowNormal, flowTurb; uniform float flowTime, flowScale, flowS
     // (the water lies flat, so its ripples tilt the normal in world x and z)
     normal = normalize(normal + (viewMatrix * vec4(nt.x, 0.0, nt.y, 0.0)).xyz * flowStrength);
   }`);
-  };
-  m.needsUpdate = true;
+  });
   return (t: number) => { u.flowTime.value = t; };
 }
 

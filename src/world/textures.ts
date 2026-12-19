@@ -5,7 +5,7 @@
 // so grain and grit catch the light. Leaves get alpha-masked cut-outs.
 import { BufferGeometry, CanvasTexture, DoubleSide, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial, type Texture } from 'three';
 
-type Kind = 'wood' | 'bark' | 'rock' | 'thatch' | 'cloth' | 'ground' | 'grass' | 'sand' | 'turbulence';
+type Kind = 'wood' | 'bark' | 'rock' | 'thatch' | 'cloth' | 'ground' | 'grass' | 'sand' | 'turbulence' | 'clouds';
 
 /* ---------- a little value noise, so patterns tile seamlessly ---------- */
 function noise2(size: number, cells: number, seed: number) {
@@ -57,6 +57,8 @@ const PATTERNS: Record<Kind, () => Texture> = {
   // texture splatting layers for the terrain (see terrain.ts): grass blades, rippled sand
   grass: () => { const n = fbm(128, 83, 8, 3); return makeTexture(128, (x, y) => { const h = hash(x, y, 13), blade = h > 0.9 ? -0.12 : h < 0.08 ? 0.08 : 0; return 0.82 + 0.14 * n(x, y) + blade; }); },
   sand: () => { const n = fbm(128, 89, 4, 3); return makeTexture(128, (x, y) => { const ripple = Math.sin((y + n(x, y) * 26) * 0.4) * 0.5 + 0.5, h = hash(x, y, 17); return 0.86 + 0.08 * ripple + (h > 0.96 ? -0.06 : h < 0.02 ? 0.06 : 0); }); },
+  // big soft blobs, for cloud shadows (and the patches where puddles gather)
+  clouds: () => { const n = fbm(128, 131, 3, 4); return makeTexture(128, (x, y) => n(x, y)); },
   // turbulence: the sum of folded noise octaves (sharp creases), for the water's flow distortion
   turbulence: () => { const layers = [4, 8, 16, 32].map((c, i) => noise2(128, c, 97 + i)); return makeTexture(128, (x, y) => layers.reduce((s, f, i) => s + Math.abs(f(x, y) * 2 - 1) / (1 << i), 0) / 1.875); },
   // the ground: soft mottling and fine grit (grass and sand both, under the terrain's own colours)
