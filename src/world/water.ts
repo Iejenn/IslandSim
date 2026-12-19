@@ -5,6 +5,7 @@ import { Mesh, MeshStandardMaterial, PlaneGeometry, type Scene } from 'three';
 import { barDist, islandR, ISLET_C, ISLET_R } from '../sim/island';
 import { seaLevel } from '../sim/tide';
 import { clamp } from '../sim/util';
+import { flowWater } from './graphics';
 
 /** How much of the open-sea swell is left at (x, z): 0.35 on the beach, the full swell ~12 units out. */
 export function swellDamp(x: number, z: number) {
@@ -24,12 +25,15 @@ export function createWater(scene: Scene) {
   const damp = new Float32Array(wBase.length / 3).map((_, i) => swellDamp(wBase[i * 3], wBase[i * 3 + 2]));
   const water = new Mesh(wg, new MeshStandardMaterial({ color: '#2FA3B5', transparent: true, opacity: 0.8, roughness: 0.3, metalness: 0.1, flatShading: true }));
   water.position.y = 0.12;
+  // (v2.3: ripples drifting in towards the shore, bent by turbulence: see graphics.ts)
+  const flow = flowWater(water.material, { flow: 'shore', scale: 0.22, strength: 0.32, speed: 0.05 });
   water.receiveShadow = true;
   scene.add(water);
 
   /** @param t real seconds since start */
   return function animateWater(t: number) {
     water.position.y = seaLevel(); // (the tide)
+    flow(t);
     const a = wg.attributes.position.array;
     for (let i = 0; i < a.length; i += 3) a[i + 1] = swell(wBase[i], wBase[i + 2], t, damp[i / 3]);
     wg.attributes.position.needsUpdate = true;

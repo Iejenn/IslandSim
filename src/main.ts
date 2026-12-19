@@ -37,6 +37,10 @@ import { createDecor } from './world/decor';
 import { createHobbies } from './world/hobbies';
 import { trimShadows } from './world/fuse';
 import { roughen } from './world/textures';
+import { createHighGraphics, createSkyLight, loadQuality, saveQuality, type Quality } from './world/graphics';
+import { createParticles } from './world/particles';
+import { createVolumetrics } from './world/volumetric';
+import { skyNow } from './world/sky';
 import { createFriends } from './world/friends';
 import { createPlaces } from './world/places';
 import { createSmoke } from './world/smoke';
@@ -107,6 +111,14 @@ if (import.meta.env.DEV) {
 // v2.2: lighter shadows. Tiny things (berries, pebbles, flower heads) no longer cast one, and the
 // shadow map is redrawn every other frame instead of every frame (nothing moves fast enough to tell).
 trimShadows(scene);
+// v2.3: the graphics: sky lighting, particles, light volumes, and the High extras (see world/graphics.ts)
+const skyLight = createSkyLight(renderer, scene), updateParticles = createParticles(scene), updateVolumetrics = createVolumetrics(scene);
+const gfx = createHighGraphics(renderer, scene, camera, skyNow.sun!);
+const hiBtn = document.getElementById('hiGfx')!;
+let quality = loadQuality();
+const setQuality = (q: Quality) => { quality = q; gfx.set(q); hiBtn.setAttribute('aria-checked', String(q === 'high')); };
+setQuality(quality);
+hiBtn.addEventListener('click', () => { setQuality(quality === 'high' ? 'normal' : 'high'); saveQuality(quality); });
 // v2.3: weather every remaining polyhedron rock once (real displacement, done a single time)
 scene.traverse(o => { const m = o as import('three').Mesh; if (m.isMesh && m.geometry.type === 'DodecahedronGeometry' && !m.geometry.userData.rough) { roughen(m.geometry, 0.16, m.id * 7919); m.geometry.userData.rough = true; } });
 renderer.shadowMap.autoUpdate = false;
@@ -329,6 +341,9 @@ function frame(now: number) {
   sound.update(S, camera, body.her, rain, ready ? S.speed : 0);
   animateWater(clockT);
   updateSky(clockT, hour(), S.fire, props.campfire, rain, storm, dt);
+  skyLight(clockT, skyNow.top, skyNow.horizon, skyNow.day, skyNow.gloom);
+  updateParticles(S, dt * animScale, clockT, light, rain);
+  updateVolumetrics(S, camera, clockT);
   updateAtmosphere(S, scene.fog as Fog, rain, dt, clockT);
   if (hud.following && ready) {
     tmpV.copy(body.her.position);
@@ -339,7 +354,7 @@ function frame(now: number) {
   }
   controls.update();
   renderer.shadowMap.needsUpdate = frameNo++ % 2 === 0;
-  renderer.render(scene, camera);
+  gfx.render(props.pond.scale.x);
   if (photoWanted) takePhoto(); // (right after rendering, while the picture is still in the canvas)
   bubble.update(now, ready);
   if (now - lastUI > 250) { lastUI = now; renderUI(); }

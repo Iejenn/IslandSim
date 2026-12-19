@@ -5,7 +5,7 @@
 // so grain and grit catch the light. Leaves get alpha-masked cut-outs.
 import { BufferGeometry, CanvasTexture, DoubleSide, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial, type Texture } from 'three';
 
-type Kind = 'wood' | 'bark' | 'rock' | 'thatch' | 'cloth' | 'ground';
+type Kind = 'wood' | 'bark' | 'rock' | 'thatch' | 'cloth' | 'ground' | 'grass' | 'sand' | 'turbulence';
 
 /* ---------- a little value noise, so patterns tile seamlessly ---------- */
 function noise2(size: number, cells: number, seed: number) {
@@ -44,7 +44,8 @@ function makeTexture(size: number, pixel: (x: number, y: number) => number) {
 /* ---------- the patterns (kept light, 0.75…1, so they shade the colour rather than darken it) ---------- */
 const PATTERNS: Record<Kind, () => Texture> = {
   // long grain lines with the odd knot
-  wood: () => { const n = fbm(128, 11, 2, 3), m = noise2(128, 8, 5); return makeTexture(128, (x, y) => { const grain = Math.sin((x + n(x, y) * 40) * 0.55) * 0.5 + 0.5; return 0.8 + 0.12 * grain + 0.08 * m(x * 0.2, y); }); },
+  // (with edge wear: the ends of every board, post and log are scuffed lighter, raggedly)
+  wood: () => { const n = fbm(128, 11, 2, 3), m = noise2(128, 8, 5), w = noise2(128, 16, 77); return makeTexture(128, (x, y) => { const grain = Math.sin((x + n(x, y) * 40) * 0.55) * 0.5 + 0.5; const edge = Math.min(y, 127 - y) / 128, wear = edge < 0.05 + 0.05 * w(x, y) ? 0.13 * (1 - edge / 0.1) : 0; return 0.8 + 0.12 * grain + 0.08 * m(x * 0.2, y) + wear; }); },
   // rough vertical ridges
   bark: () => { const n = fbm(128, 23, 4, 3); return makeTexture(128, (x, y) => { const ridge = Math.abs(Math.sin((x + n(x, y) * 30) * 0.35)); return 0.74 + 0.22 * ridge + 0.04 * n(y, x); }); },
   // speckles, blotches and a few dark cracks
@@ -53,11 +54,16 @@ const PATTERNS: Record<Kind, () => Texture> = {
   thatch: () => { const n = fbm(128, 53, 8, 2); return makeTexture(128, (x, y) => 0.78 + 0.2 * Math.abs(Math.sin((x + n(x, y) * 12) * 1.3)) * (0.6 + 0.4 * n(y, x))); },
   // a woven cloth: over-under
   cloth: () => makeTexture(64, (x, y) => { const over = ((Math.floor(x / 4) + Math.floor(y / 4)) % 2) === 0; return 0.84 + (over ? 0.1 * Math.sin((x % 4) / 4 * Math.PI) : 0.1 * Math.sin((y % 4) / 4 * Math.PI)); }),
+  // texture splatting layers for the terrain (see terrain.ts): grass blades, rippled sand
+  grass: () => { const n = fbm(128, 83, 8, 3); return makeTexture(128, (x, y) => { const h = hash(x, y, 13), blade = h > 0.9 ? -0.12 : h < 0.08 ? 0.08 : 0; return 0.82 + 0.14 * n(x, y) + blade; }); },
+  sand: () => { const n = fbm(128, 89, 4, 3); return makeTexture(128, (x, y) => { const ripple = Math.sin((y + n(x, y) * 26) * 0.4) * 0.5 + 0.5, h = hash(x, y, 17); return 0.86 + 0.08 * ripple + (h > 0.96 ? -0.06 : h < 0.02 ? 0.06 : 0); }); },
+  // turbulence: the sum of folded noise octaves (sharp creases), for the water's flow distortion
+  turbulence: () => { const layers = [4, 8, 16, 32].map((c, i) => noise2(128, c, 97 + i)); return makeTexture(128, (x, y) => layers.reduce((s, f, i) => s + Math.abs(f(x, y) * 2 - 1) / (1 << i), 0) / 1.875); },
   // the ground: soft mottling and fine grit (grass and sand both, under the terrain's own colours)
   ground: () => { const n = fbm(256, 71, 8, 4); return makeTexture(256, (x, y) => { const h = hash(x, y, 9), grit = h > 0.93 ? -0.05 : h < 0.06 ? 0.04 : 0; return 0.84 + 0.14 * n(x, y) + grit; }); },
 };
 const cache = new Map<Kind, Texture>();
-const texture = (k: Kind) => { let t = cache.get(k); if (!t) { t = PATTERNS[k](); cache.set(k, t); } return t; };
+export const texture = (k: Kind) => { let t = cache.get(k); if (!t) { t = PATTERNS[k](); cache.set(k, t); } return t; };
 
 /** Give a material its surface: the detail pattern on its colour, and the same as a gentle bump. */
 export function surface<M extends MeshStandardMaterial>(m: M, kind: Kind, repeat = 1, bump = 0.6): M {
@@ -129,4 +135,22 @@ export function roughen(g: BufferGeometry, amount = 0.18, seed = 1) {
   }
   g.computeVertexNormals();
   return g;
+}
+
+/* ---------- a normal map from a height pattern (for the water's flow-distorted ripples) ---------- */
+let rippleNormals: Texture | null = null;
+/** The turbulence pattern turned into a tiling normal map (bumps that light like real ripples). */
+export function rippleNormalMap() {
+  if (rippleNormals) return rippleNormals;
+  const src = texture('turbulence').image as HTMLCanvasElement, S = src.width, d = src.getContext('2d')!.getImageData(0, 0, S, S).data;
+  const h = (x: number, y: number) => d[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d')!, img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (h(x + 1, y) - h(x - 1, y)) * 2.5, dy = (h(x, y + 1) - h(x, y - 1)) * 2.5, l = Math.hypot(dx, dy, 1), i = (y * S + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping;
+  return (rippleNormals = t);
 }

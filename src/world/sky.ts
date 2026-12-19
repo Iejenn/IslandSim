@@ -13,6 +13,9 @@ import { S } from '../sim/state';
 const LEGACY = Math.PI;
 // The campfire light's falloff curve also changed; 0.84 together with the
 // decay/distance in props.ts approximates the old curve (see createCampfire).
+/** What the sky is doing right now (v2.3: the sky lighting, sun shafts and particles read it). */
+export const skyNow = { top: new Color(), horizon: new Color(), day: 1, gloom: 0, sunUp: 1, sun: null as DirectionalLight | null };
+
 export const FIRE_LIGHT_SCALE = LEGACY * 0.84;
 
 export interface Campfire { flame: Mesh; flame2: Mesh; light: PointLight }
@@ -26,6 +29,8 @@ export function createSky(scene: Scene, camera: Camera) {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 150 });
   sun.shadow.bias = -0.0006;
+  sun.shadow.radius = 3.5; // (v2.3: soft shadows: the edges are blurred over a few texels)
+  skyNow.sun = sun;
   scene.add(sun, sun.target);
   const moon = new DirectionalLight('#9DB8FF', 0);
   moon.position.set(-20, 30, -10);
@@ -154,7 +159,8 @@ export function createSky(scene: Scene, camera: Camera) {
     fog.color.copy(sky).lerp(horizon, 0.6); // (so the far sea melts into the horizon)
     fog.near = (120 - 75 * rain) * (1 - 0.4 * hot) + 40 * crisp;
     fog.far = (260 - 140 * rain) * (1 - 0.25 * hot) + 80 * crisp;
-    hemi.intensity = (0.18 + 0.45 * day + flash * 1.5) * LEGACY;
+    hemi.intensity = (0.16 + 0.4 * day + flash * 1.5) * LEGACY; // (v2.3: a bit less, now the sky lights things too, see graphics.ts)
+    skyNow.top.copy(sky); skyNow.horizon.copy(horizon); skyNow.day = day; skyNow.gloom = gloom; skyNow.sunUp = e;
     moon.intensity = 0.35 * (1 - day) * LEGACY;
     updateNight(t, h, rain, dt); // (scales the moonlight by the phase)
     stars.position.copy(camera.position);

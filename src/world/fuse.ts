@@ -4,6 +4,7 @@
 // meshes under a group into one (or one per material), keeping the look.
 import { BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, type BufferGeometry, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { height } from '../sim/island';
 
 // shared materials for everything baked with its colours in the vertices: one per surface
 // texture (v2.3: wood, bark, rock… and the alpha-masked palm fronds), so the patterns survive
@@ -42,8 +43,13 @@ export function fuse(root: Object3D, bake = true) {
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // (all merged parts need the same attributes)
     if (bake) {
-      const n = g.attributes.position.count, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { col[i * 3] = mt.color.r; col[i * 3 + 1] = mt.color.g; col[i * 3 + 2] = mt.color.b; }
+      // (v2.3 ambient occlusion, baked in: each part darkens towards the ground it stands on, where less sky reaches it)
+      const n = g.attributes.position.count, col = new Float32Array(n * 3), wp = g.attributes.position;
+      for (let i = 0; i < n; i++) {
+        tmp.set(wp.getX(i), wp.getY(i), wp.getZ(i)).applyMatrix4(root.matrixWorld);
+        const up = tmp.y - height(tmp.x, tmp.z), ao = 0.62 + 0.38 * Math.min(1, Math.max(0, up / 0.7));
+        col[i * 3] = mt.color.r * ao; col[i * 3 + 1] = mt.color.g * ao; col[i * 3 + 2] = mt.color.b * ao;
+      }
       g.setAttribute('color', new BufferAttribute(col, 3));
     }
     const key = bake ? bakedFor(mt) : mt, e = groups.get(key) ?? { geos: [], cast: false };
