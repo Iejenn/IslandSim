@@ -2,8 +2,8 @@
 // garden plants. Each project is a list of parts that appear one by one as
 // her building progress goes up, so you can watch it take shape.
 import {
-  BoxGeometry, Color, CylinderGeometry, ExtrudeGeometry, TorusGeometry, type MeshStandardMaterial, Group, IcosahedronGeometry, Shape, SphereGeometry,
-  type Material, type Mesh, type Object3D, type Scene, ConeGeometry, DodecahedronGeometry,
+  BoxGeometry, CircleGeometry, Color, CylinderGeometry, ExtrudeGeometry, TorusGeometry, type MeshStandardMaterial, Group, IcosahedronGeometry, Shape, SphereGeometry,
+  type Material, Mesh, type Object3D, type Scene, ConeGeometry, DodecahedronGeometry,
 } from 'three';
 import { BARN_P, DOVECOTE_P, DUCKHOUSE_P, SALT_P, FIRECOVER_POSTS, SMOKE_P, WORKSHOP_P, FURNACE_P, ORE_P, BAR_A, BAR_B, BRIDGE_Y, CAVE_FACE, CAVE_P, height, PIPE_FROM, SPOUT_P, WELL_P, ORCHARD, ORCHARD_P, BANDSTAND_FLOOR, BANDSTAND_P, SHED_P, BATH_P, HIVE_P, KILN_P, MOSAIC_P, OVEN_P, SP, SUNDIAL_P, HOUSEBOAT_P, HOUSEBOAT_YAW, BARREL_P, TRAP_A, TRAP_P, TREEHOUSE_DECK, TREEHOUSE_P, BOAT_DOCK, COOP_P, DOCK, FENCE_GATES, FENCE_R, FIRE, GARDEN_P, ground, LODGE_P, LODGE_SIZE, LODGE_YAW, LOOKOUT_DECK, LOOKOUT_P, PLOTS, RACK_P, SH, V, WOODPILE_P, yawTo } from '../sim/island';
 import { PLANS } from '../sim/plans';
@@ -397,18 +397,41 @@ export function createBuildings(scene: Scene) {
   /* tool shed: a lean-to open towards the fire, with a rail on the back wall
      for her tools (crafted.ts hangs them there) and a shelf */
   const shed = site(SHED_P, parts => {
-    parts.push(mesh(new BoxGeometry(2.1, 0.08, 1.3), M.wood, 0, 0.04, 0)); // floor
-    parts.push(mesh(new BoxGeometry(2.1, 2.0, 0.08), M.wood, 0, 1.0, -0.62)); // back wall
-    for (const x of [-1.03, 1.03]) {
-      const side = mesh(new BoxGeometry(0.08, 1.8, 1.3), M.wood, x, 0.9, 0);
-      parts.push(side);
+    // v2.4: a proper little plank shed. Stone footings, a board floor, walls of upright planks with
+    // cross braces, a small window, a plank-shingled roof on rafters, and odds and ends inside.
+    // (Local frame: x along the front, +z out of the open front, towards the fire. Parts appear in this order.)
+    const plank = (w: number, h: number, d: number, m: Material, x: number, y: number, z: number) => { parts.push(mesh(new BoxGeometry(w, h, d), m, x, y, z)); };
+    // (the roof drops 0.22 radians towards the front; walls stop just under it)
+    const slope = 0.22, roofY = (z: number) => 2.04 - (z + 0.78) * Math.tan(slope);
+    for (const [x, z] of [[-1.0, -0.58], [1.0, -0.58], [-1.0, 0.58], [1.0, 0.58]]) plank(0.24, 0.12, 0.24, M.rock, x, 0.04, z); // footings
+    for (let i = 0; i < 5; i++) plank(2.1, 0.06, 0.24, M.wood, 0, 0.12, -0.5 + i * 0.25); // floorboards
+    // the back wall: upright planks (a little uneven, as if cut by hand), with two battens across
+    for (let i = 0; i < 9; i++) { const h = roofY(-0.62) - 0.08 - 0.15 - ((i * 7) % 3) * 0.02; plank(0.22, h, 0.06, i % 3 === 1 ? M.log : M.wood, -0.92 + i * 0.23, 0.15 + h / 2, -0.62); }
+    for (const y of [0.55, 1.6]) plank(2.1, 0.08, 0.05, M.log, 0, y, -0.57);
+    // the sides: upright planks, sloping with the roof, a diagonal brace outside, and a window on the left
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 5; i++) { const z = -0.5 + i * 0.25, h = roofY(z + 0.12) - 0.1 - 0.15; if (!(sx < 0 && (i === 2 || i === 3))) plank(0.06, h, 0.24, i % 2 ? M.log : M.wood, sx * 1.03, 0.15 + h / 2, z); }
+      const brace = mesh(new BoxGeometry(0.06, 1.75, 0.08), M.log, sx * 1.08, 0.95, 0); brace.rotation.x = sx * 0.62; parts.push(brace);
     }
-    for (const x of [-1.03, 1.03]) parts.push(mesh(new CylinderGeometry(0.05, 0.05, 1.7, 5), M.log, x, 0.85, 0.62)); // front posts
-    parts.push(mesh(new BoxGeometry(1.9, 0.05, 0.05), M.log, 0, 1.45, -0.55)); // tool rail
-    parts.push(mesh(new BoxGeometry(1.9, 0.04, 0.28), M.wood, 0, 0.75, -0.45)); // shelf
-    const roof = mesh(new BoxGeometry(2.4, 0.07, 1.65), M.tarp, 0, 1.95, 0.02);
-    roof.rotation.x = 0.22; // sloping down to the front
-    parts.push(roof);
+    // the window: a short wall below, a frame round the gap, and a sill
+    for (let i = 2; i <= 3; i++) plank(0.06, 0.7, 0.24, M.wood, -1.03, 0.5, -0.5 + i * 0.25);
+    plank(0.08, 0.06, 0.6, M.log, -1.06, 0.88, 0.12); plank(0.08, 0.06, 0.6, M.log, -1.06, 1.5, 0.12); plank(0.1, 0.05, 0.66, M.wood, -1.09, 0.86, 0.12);
+    for (const x of [-1.03, 1.03]) { const h = roofY(0.62) - 0.12; parts.push(mesh(new BoxGeometry(0.14, h, 0.14), M.log, x, h / 2 + 0.04, 0.62)); } // squared front posts
+    plank(2.2, 0.14, 0.14, M.log, 0, roofY(0.62) - 0.17, 0.62); // the lintel over the open front
+    plank(1.9, 0.05, 0.05, M.log, 0, 1.45, -0.55); // tool rail
+    plank(1.9, 0.04, 0.28, M.wood, 0, 0.75, -0.45); // shelf
+    // things on the shelf and floor: a coil of rope, a jar, a crate, and a sack
+    const coil = mesh(new TorusGeometry(0.14, 0.04, 6, 14), rope, -0.6, 1.25, -0.52); parts.push(coil);
+    parts.push(mesh(new CylinderGeometry(0.08, 0.07, 0.2, 10), clayMat, 0.55, 0.87, -0.45));
+    plank(0.45, 0.35, 0.4, M.wood, 0.6, 0.33, -0.25);
+    parts.push(mesh(new SphereGeometry(0.22, 10, 8), hay, -0.55, 0.3, -0.2));
+    // the roof: three rafters, then rows of overlapping plank shingles from the back down to the front
+    // (the rafters sit just under the shingles)
+    for (const x of [-1.0, 0, 1.0]) { const r = mesh(new BoxGeometry(0.08, 0.1, 1.75), M.log, x, roofY(0.02) - 0.08, 0.02); r.rotation.x = slope; parts.push(r); }
+    for (let i = 0; i < 5; i++) {
+      const z = -0.66 + i * 0.35;
+      const row = mesh(new BoxGeometry(2.45, 0.045, 0.42), i % 2 ? M.wood : M.thatch, 0, roofY(z) + 0.025 * (i % 2), z); row.rotation.x = slope + 0.04; parts.push(row);
+    }
   });
 
   /* kiln: a clay dome on a stone base, with a chimney and a dark mouth */
@@ -428,11 +451,17 @@ export function createBuildings(scene: Scene) {
   /* beehive: a box on legs with a sloped lid; honey shows at the entrance when it's full */
   const hiveHoney = mesh(new BoxGeometry(0.3, 0.05, 0.05), honeyMat, 0, 0.62, 0.27);
   const beehive = site(HIVE_P, parts => {
+    // v2.4: a hive stand, three boxes with handholds, a landing board at the entrance, a gabled roof and a stone to hold it down
     for (const [x, z] of [[-0.25, -0.2], [0.25, -0.2], [-0.25, 0.2], [0.25, 0.2]]) parts.push(mesh(new CylinderGeometry(0.03, 0.03, 0.5, 5), M.log, x, 0.25, z));
-    for (let i = 0; i < 3; i++) parts.push(mesh(new BoxGeometry(0.62, 0.22, 0.5), hiveWood, 0, 0.6 + i * 0.23, 0));
-    const lid = mesh(new BoxGeometry(0.72, 0.06, 0.6), M.wood, 0, 1.33, 0);
-    lid.rotation.x = 0.12;
-    parts.push(lid);
+    parts.push(mesh(new BoxGeometry(0.7, 0.05, 0.58), M.wood, 0, 0.5, 0)); // the stand's top
+    parts.push(mesh(new BoxGeometry(0.4, 0.03, 0.14), M.wood, 0, 0.5, 0.33)); // landing board
+    for (let i = 0; i < 3; i++) {
+      parts.push(mesh(new BoxGeometry(0.62, 0.22, 0.5), hiveWood, 0, 0.64 + i * 0.23, 0));
+      for (const sx of [-1, 1]) parts.push(mesh(new BoxGeometry(0.02, 0.05, 0.18), caveDark, sx * 0.315, 0.66 + i * 0.23, 0, false)); // handholds
+    }
+    parts.push(mesh(new BoxGeometry(0.26, 0.035, 0.02), caveDark, 0, 0.55, 0.255, false)); // the entrance slot
+    for (const side of [-1, 1]) { const r = mesh(new BoxGeometry(0.78, 0.04, 0.38), M.wood, 0, 1.4, side * 0.17); r.rotation.x = side * 0.42; parts.push(r); }
+    parts.push(mesh(new DodecahedronGeometry(0.09, 0), M.rock, 0.1, 1.5, 0));
   });
   beehive[0].parent!.add(hiveHoney);
   hiveHoney.visible = false;
@@ -733,6 +762,13 @@ export function createBuildings(scene: Scene) {
         r.rotation.set(0, yaw, -side * 0.45, 'YXZ'); list.push(r); // (each half slopes down, away from the ridge)
       }
     };
+    // v2.4: a tie beam between the posts and a ridge beam along the top (in each style's own material)
+    const beams = (m: Material, list: Object3D[]) => {
+      const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, len = Math.hypot(q.x - p.x, q.z - p.z);
+      const tie = mesh(new BoxGeometry(0.1, 0.1, len + 0.2), m, mid.x, FIRE.y + 2.55, mid.z); tie.rotation.y = yaw; list.push(tie);
+      const ridge = mesh(new BoxGeometry(0.12, 0.12, 2.95), m, FIRE.x, FIRE.y + 3.1, FIRE.z); ridge.rotation.y = yaw; list.push(ridge);
+    };
+    beams(M.log, out.wood); beams(bambooMat, out.bamboo); beams(M.rock, out.stone);
     roof(M.wood, out.wood); roof(bambooMat, out.bamboo); roof(M.thatch, out.stone);
     staged(out.wood); staged(out.bamboo); staged(out.stone);
     return out;
@@ -754,14 +790,33 @@ export function createBuildings(scene: Scene) {
   })();
   /* the workshop: a roof on four posts over a workbench, tools on a board at the back */
   const workshop = (() => {
+    // v2.4: posts tied together with beams and knee braces under a proper pitched roof, and a bench
+    // she clearly uses: a vice, tools on the board, a sawhorse, a chopping stump and shavings
     const yaw = yawTo(WORKSHOP_P, FIRE), parts: Object3D[] = [], c = Math.cos(yaw), s = Math.sin(yaw);
     const L = (x: number, y: number, z: number, o: Object3D) => { o.position.set(WORKSHOP_P.x + x * c + z * s, WORKSHOP_P.y + y, WORKSHOP_P.z - x * s + z * c); o.rotation.y = yaw; return o; };
     for (const [x, z] of [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]]) parts.push(L(x, 1.2, z, mesh(new CylinderGeometry(0.07, 0.08, 2.4, 6), M.log)));
+    for (const z of [-0.9, 0.9]) parts.push(L(0, 2.38, z, mesh(new BoxGeometry(2.8, 0.12, 0.12), M.log))); // the beams along the top
+    for (const x of [-1.3, 1.3]) parts.push(L(x, 2.38, 0, mesh(new BoxGeometry(0.12, 0.12, 1.9), M.log))); // and across
+    for (const [x, z] of [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]]) { // knee braces from each post to its beam
+      const b = L(x - Math.sign(x) * 0.25, 2.12, z, mesh(new BoxGeometry(0.6, 0.07, 0.07), M.log)); b.rotation.set(0, yaw, Math.sign(x) * 0.75, 'YXZ'); parts.push(b);
+    }
     parts.push(L(0, 0.45, -0.3, mesh(new BoxGeometry(1.8, 0.1, 0.7), M.wood))); // the bench top
     for (const x of [-0.8, 0.8]) parts.push(L(x, 0.2, -0.3, mesh(new BoxGeometry(0.1, 0.4, 0.6), M.log)));
+    parts.push(L(0, 0.12, -0.3, mesh(new BoxGeometry(1.6, 0.06, 0.08), M.log))); // a stretcher between the bench legs
+    parts.push(L(-0.7, 0.58, 0.0, mesh(new BoxGeometry(0.22, 0.16, 0.16), stoneGrey))); // a stone vice block
     parts.push(L(0, 1.1, -0.95, mesh(new BoxGeometry(2.4, 1.0, 0.06), M.wood))); // tool board
     for (const x of [-0.8, -0.3, 0.3, 0.8]) parts.push(L(x, 1.15, -0.9, mesh(new BoxGeometry(0.06, 0.5, 0.04), x < 0 ? M.log : stoneGrey)));
-    const roof = L(0, 2.45, 0, mesh(new BoxGeometry(3.0, 0.08, 2.3), M.thatch)); roof.rotation.x = 0.12; parts.push(roof);
+    parts.push(L(0.2, 0.52, -0.2, mesh(new BoxGeometry(0.5, 0.04, 0.12), M.log))); // a plank she's working on
+    for (let i = 0; i < 6; i++) parts.push(L(-0.3 + i * 0.13, 0.03, 0.35 + (i % 2) * 0.1, mesh(new BoxGeometry(0.08, 0.015, 0.04), hiveWood, 0, 0, 0, false))); // shavings
+    // a sawhorse and a chopping stump out front
+    parts.push(L(1.7, 0.5, 0.6, mesh(new BoxGeometry(0.9, 0.08, 0.1), M.log)));
+    for (const [x, sz] of [[1.35, 1], [2.05, -1]]) for (const lz of [0.45, 0.75]) { const leg = L(x, 0.25, lz, mesh(new BoxGeometry(0.06, 0.55, 0.06), M.log)); leg.rotation.set(0, yaw, sz * 0.2, 'YXZ'); parts.push(leg); }
+    parts.push(L(-1.75, 0.22, 0.6, mesh(new CylinderGeometry(0.26, 0.3, 0.44, 9), M.trunk)));
+    // the roof: two pitched halves on a ridge log
+    parts.push(L(0, 3.02, 0, mesh(new CylinderGeometry(0.07, 0.07, 3.2, 8), M.log)).rotateZ(Math.PI / 2));
+    for (const side of [-1, 1]) {
+      const r = L(0, 2.72, side * 0.62, mesh(new BoxGeometry(3.2, 0.07, 1.45), M.thatch)); r.rotation.set(side * 0.48, yaw, 0, 'YXZ'); parts.push(r); // (each half slopes down, away from the ridge)
+    }
     return staged(parts);
   })();
   /* the furnace: a tall stone stack with a glowing mouth (and the red ore seam on the ridge) */
@@ -804,22 +859,40 @@ export function createBuildings(scene: Scene) {
   })();
   /* the duck house: a little hut on a raft, floating on the pond */
   const duckhouse = (() => {
-    const p = DUCKHOUSE_P, y = p.y + 0.13;
-    const roof = mesh(new ConeGeometry(0.42, 0.3, 4), M.thatch, p.x, y + 0.55, p.z); roof.rotation.y = Math.PI / 4;
-    return staged([
-      mesh(new BoxGeometry(0.9, 0.08, 0.9), M.log, p.x, y, p.z),
-      mesh(new BoxGeometry(0.55, 0.38, 0.55), M.wood, p.x, y + 0.23, p.z),
-      mesh(new BoxGeometry(0.2, 0.2, 0.02), caveDark, p.x - 0.28, y + 0.18, p.z),
-      roof,
-    ]);
+    // v2.4: a floating platform with a little gabled house, a round door, and a ramp down into the water
+    const p = DUCKHOUSE_P, y = p.y + 0.13, g = new Group();
+    g.position.set(p.x, y, p.z); g.rotation.y = -Math.PI / 2; // (the door and ramp face the middle of the pond)
+    const parts: Object3D[] = [
+      mesh(new BoxGeometry(0.95, 0.08, 0.95), M.log, 0, 0, 0),
+      mesh(new BoxGeometry(0.55, 0.38, 0.5), M.wood, 0, 0.23, -0.08),
+    ];
+    const door = new Mesh(new CircleGeometry(0.1, 14), caveDark); door.position.set(0, 0.2, 0.175); parts.push(door);
+    for (const side of [-1, 1]) { const r = mesh(new BoxGeometry(0.4, 0.04, 0.62), M.thatch, side * 0.16, 0.53, -0.08); r.rotation.z = -side * 0.62; parts.push(r); } // (two halves meeting at the ridge)
+    for (const sx of [-1, 1]) parts.push(mesh(new BoxGeometry(0.04, 0.12, 0.95), M.log, sx * 0.46, 0.08, 0)); // little rails along the edge
+    const ramp = mesh(new BoxGeometry(0.28, 0.03, 0.55), M.wood, 0, -0.08, 0.68); ramp.rotation.x = 0.32; parts.push(ramp);
+    for (let i = 0; i < 3; i++) parts.push(mesh(new BoxGeometry(0.26, 0.025, 0.025), M.log, 0, -0.04 - i * 0.05, 0.55 + i * 0.14, false)); // cleats on the ramp
+    for (const o of parts) { o.visible = false; g.add(o); } // (kept in the group that turns it to face the pond)
+    scene.add(g);
+    return parts;
   })();
   /* the dovecote: a little house on a tall pole, and doves wheeling round it */
   const doves: Mesh[] = [];
   const dovecote = (() => {
     const p = DOVECOTE_P;
     const roof = mesh(new ConeGeometry(0.55, 0.45, 6), M.thatch, p.x, p.y + 3.0, p.z);
+    // v2.4: struts at the foot of the pole, a ledge under the house, and a pigeon hole with a perch on every face
+    const extra: Object3D[] = [];
+    for (let i = 0; i < 3; i++) { const a = i * 2.094, st = mesh(new BoxGeometry(0.06, 0.7, 0.06), M.log, p.x + Math.cos(a) * 0.22, p.y + 0.3, p.z + Math.sin(a) * 0.22); st.rotation.set(0, -a, 0.45, 'YXZ'); extra.push(st); }
+    extra.push(mesh(new CylinderGeometry(0.56, 0.56, 0.05, 12), M.log, p.x, p.y + 2.29, p.z));
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + Math.PI / 6, r = 0.4, hole = new Mesh(new CircleGeometry(0.07, 10), caveDark);
+      hole.position.set(p.x + Math.cos(a) * r, p.y + 2.6, p.z + Math.sin(a) * r); hole.rotation.y = Math.PI / 2 - a; extra.push(hole);
+      const perch = mesh(new CylinderGeometry(0.012, 0.012, 0.14, 4), M.log, p.x + Math.cos(a) * (r + 0.06), p.y + 2.5, p.z + Math.sin(a) * (r + 0.06), false);
+      perch.rotation.set(Math.PI / 2, 0, 0); perch.rotation.y = Math.PI / 2 - a; extra.push(perch);
+    }
     const parts = staged([
       mesh(new CylinderGeometry(0.07, 0.09, 2.5, 6), M.log, p.x, p.y + 1.25, p.z),
+      ...extra,
       mesh(new CylinderGeometry(0.45, 0.45, 0.5, 6), M.wood, p.x, p.y + 2.55, p.z),
       roof,
     ]);

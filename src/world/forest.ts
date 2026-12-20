@@ -19,11 +19,11 @@ export function createForest(scene: Scene) {
   // three to seven meshes per tree (that was ~400 draw calls with shadows; now it's 18)
   const N = FOREST.length;
   const batch = (g: BufferGeometry, m: Material) => { const im = new InstancedMesh(g, m, N); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im; };
-  const trunk = batch(new CylinderGeometry(0.13, 0.2, 1.8, 6).translate(0, 0.9, 0), M.trunk);
+  const trunk = batch(new CylinderGeometry(0.13, 0.2, 1.8, 10).translate(0, 0.9, 0), M.trunk);
   // (odd and even trees swap the two leaf greens, so each crown part needs a batch per green)
   const bigG = new IcosahedronGeometry(1.15, 0).translate(0, 2.4, 0), smallG = new IcosahedronGeometry(0.8, 0).translate(0.45, 3.0, 0.2);
   const big = [batch(bigG, M.forestLeaf2), batch(bigG, M.forestLeaf)], small = [batch(smallG, M.forestLeaf), batch(smallG, M.forestLeaf2)];
-  const stump = batch(new CylinderGeometry(0.2, 0.24, 0.3, 7).translate(0, 0.15, 0), M.trunk), stumpCut = batch(new CylinderGeometry(0.19, 0.19, 0.02, 7).translate(0, 0.31, 0), stumpTop);
+  const stump = batch(new CylinderGeometry(0.2, 0.24, 0.3, 11).translate(0, 0.15, 0), M.trunk), stumpCut = batch(new CylinderGeometry(0.19, 0.19, 0.02, 11).translate(0, 0.31, 0), stumpTop);
   const sapTrunk = batch(new CylinderGeometry(0.03, 0.05, 0.6, 5).translate(0, 0.3, 0), M.trunk), sapLeaf = batch(new IcosahedronGeometry(0.3, 0).translate(0, 0.7, 0), M.forestLeaf);
   const all = [trunk, ...big, ...small, stump, stumpCut, sapTrunk, sapLeaf];
   const mtx = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), sc = new Vector3(), ps = new Vector3(), ZERO = new Matrix4().makeScale(0, 0, 0);
