@@ -1,5 +1,6 @@
 // Shared low-poly materials and a mesh helper used by every world builder.
-import { DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial, type BufferGeometry, type Material, type MeshStandardMaterialParameters, CanvasTexture } from 'three';
+import { ConeGeometry, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Vector3, type BufferGeometry, type Material, type MeshStandardMaterialParameters, CanvasTexture } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 import { frondMaterial, surface } from './textures';
 import { addWet, addWind } from './living';
@@ -75,8 +76,39 @@ export function softDot() {
   return (dot = new CanvasTexture(c));
 }
 
+/* ---------- v2.4: a little less blocky ---------- */
+// Every model in the world is built through mesh(), so this is where boxes get softly chamfered
+// edges and round things (posts, logs, domes, barrels) get more sides. A shape that was already
+// moved or bent before it got here is left alone (rebuilding it from its sizes would undo that),
+// as are tiny things nobody would see the difference on.
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
+function smoother(geo: BufferGeometry): BufferGeometry {
+  const p = (geo as unknown as { parameters?: Record<string, number> }).parameters;
+  if (!p) return geo;
+  let out: BufferGeometry | null = null;
+  if (geo.type === 'BoxGeometry') {
+    const m = Math.min(p.width, p.height, p.depth);
+    if (m >= 0.035 && Math.max(p.width, p.height, p.depth) >= 0.15) out = new RoundedBoxGeometry(p.width, p.height, p.depth, 1, Math.min(0.05, m * 0.22));
+  } else if (geo.type === 'CylinderGeometry') {
+    if (p.radialSegments < 12 && Math.max(p.radiusTop, p.radiusBottom) > 0.045) out = new CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, Math.min(16, Math.max(10, p.radialSegments * 2)), p.heightSegments, !!p.openEnded, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'SphereGeometry') {
+    if (p.widthSegments < 12 && p.radius > 0.1) out = new SphereGeometry(p.radius, Math.min(18, Math.round(p.widthSegments * 1.7)), Math.min(12, Math.round(p.heightSegments * 1.6)), p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+  } else if (geo.type === 'ConeGeometry') {
+    // (four-sided cones are pyramid roofs on purpose; rounder ones get smoother)
+    if (p.radialSegments >= 5 && p.radialSegments < 12 && p.radius > 0.1) out = new ConeGeometry(p.radius, p.height, Math.min(16, p.radialSegments * 2), p.heightSegments, !!p.openEnded, p.thetaStart, p.thetaLength);
+  }
+  if (!out) return geo;
+  // only if it sits exactly where the original did (it wasn't translated, rotated or scaled first)
+  geo.computeBoundingBox(); out.computeBoundingBox();
+  const a = geo.boundingBox!, b = out.boundingBox!, ca = a.getCenter(v1), cb = b.getCenter(v2), sa = a.getSize(v3), sb = b.getSize(v4);
+  const same = ca.distanceTo(cb) < 0.02 && [0, 1, 2].every(i => Math.abs(sa.getComponent(i) - sb.getComponent(i)) <= 0.16 * Math.max(sa.getComponent(i), 0.05));
+  if (!same) { out.dispose(); return geo; }
+  geo.dispose();
+  return out;
+}
+
 export function mesh(geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0, cast = true) {
-  const o = new Mesh(geo, m);
+  const o = new Mesh(smoother(geo), m);
   o.position.set(x, y, z);
   o.castShadow = cast;
   o.receiveShadow = true;
